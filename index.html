@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>雪の結晶育てくん</title>
+<meta name="description" content="気温と水蒸気の量を変えて、雪の結晶を育てよう。枝・板・針・つづみ、何種類見つかる？">
+<style>
+:root{--bg:#dfe7ee;--panel:#f8fafc;--ink:#1d2b3f;--soft:#52637a;--line:#aebccc;--night:#15233d;--red:#c8353f;--pl:#bcd9ee;--co:#f0d3a8}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Maru Gothic ProN","Zen Maru Gothic",system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.65}
+main{max-width:760px;margin:0 auto;padding:14px}
+h1{text-align:center;margin:6px 0 0;font-size:1.7rem}
+.sub{text-align:center;word-break:keep-all;text-wrap:balance;margin:0 0 12px;color:var(--soft)}
+section{background:var(--panel);border-radius:16px;padding:14px;margin:12px 0}
+h2{margin:0 0 8px;font-size:1.15rem}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:is(button,input):focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.b{border:2px solid var(--line);background:transparent;border-radius:10px;padding:6px 13px;min-height:44px}
+.b[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:bold}
+.b:disabled{opacity:.6;cursor:default}
+.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:bold}
+canvas{display:block;width:100%}
+#cv,#qv{background:var(--night);border-radius:12px}
+#cv{height:380px}#qv{height:260px}
+#map{height:220px;border-radius:8px;touch-action:none;cursor:crosshair;margin-top:4px}
+.msg{font-weight:bold;margin:8px 0;min-height:1.65em}
+.sl{display:grid;grid-template-columns:4.6em 1fr 5.6em;gap:8px;align-items:center}
+.sl output{text-align:right;font-weight:bold;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:40px;margin:0;accent-color:var(--red)}
+.mini{font-size:.87rem;color:var(--soft);margin:6px 0}
+#book{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#book div{border:2px dashed var(--line);border-radius:10px;padding:8px 4px;text-align:center;font-size:.9rem;color:var(--soft)}
+#book .got{border:2px solid var(--ink);color:var(--ink);font-weight:bold;background:#fff}
+#book small{display:block;font-weight:normal;font-size:.78rem;line-height:1.4}
+#opts .b{width:100%;text-align:left}
+table{border-collapse:collapse;width:100%;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:5px 4px;text-align:left;vertical-align:top}
+th{font-size:.85rem;font-weight:normal;color:var(--soft)}
+dl{margin:0}dt{font-weight:bold;color:var(--red)}dd{margin:0 0 6px}
+ul{margin:6px 0;padding-left:1.3em}
+footer{text-align:center;font-size:.85rem;color:var(--soft);margin:18px 0 8px}
+@media(max-width:520px){h1{font-size:1.45rem}#cv{height:300px}#map{height:190px}#book{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>❄️ 雪の結晶育てくん</h1>
+<p class="sub">気温と水蒸気の量で、<wbr>形が変わる</p>
+
+<section aria-label="結晶を育てる">
+  <canvas id="cv" role="img" aria-label="育てている雪の結晶"></canvas>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <canvas id="map" aria-hidden="true"></canvas>
+  <p class="mini">育っている間に地図をなぞると、形が途中から変わります。</p>
+  <div class="row">
+    <button class="b go" id="play">▶ 育てる</button>
+    <button class="b" id="fall">雲の中を落とす</button>
+    <button class="b" id="reset">はじめから</button>
+  </div>
+  <div class="sl"><label for="T">気温</label><input type="range" id="T" min="-30" max="0" step="0.5"><output id="To"></output></div>
+  <div class="sl"><label for="V">水蒸気</label><input type="range" id="V" min="0.02" max="0.3" step="0.01"><output id="Vo"></output></div>
+  <div class="sl"><label for="tilt">見る向き</label><input type="range" id="tilt" min="0" max="80" step="1" value="0"><output id="tiltO"></output></div>
+  <p class="mini">水蒸気の量は、氷にとっての「余り」（1m³あたりのg）。点線は、雲のつぶ（水滴）がある空気のおよその量です。</p>
+  <div class="row"><button class="b" id="save">画像で保存</button><button class="b" id="rec">この結晶を記録</button><span id="rMsg" aria-live="polite"></span></div>
+</section>
+
+<section>
+  <h2>結晶ずかん <span id="cnt"></span></h2>
+  <div id="book"></div>
+  <p class="mini" id="bookN">見つけた形は地図にも名前が出ます。</p>
+</section>
+
+<section>
+  <h2>天からの手紙を読む</h2>
+  <p>この結晶は、どんな空気の中で育った？ 中心が昔、外側が新しい部分です。</p>
+  <canvas id="qv" role="img" aria-label="問題の結晶"></canvas>
+  <div id="opts"></div>
+  <p class="msg" id="qm" aria-live="polite"></p>
+  <div class="row"><button class="b" id="next">次の手紙</button></div>
+  <p class="mini">「雪は天から送られた手紙である」は、世界で初めて人工の雪の結晶を作った中谷宇吉郎のことばです。</p>
+</section>
+
+<section>
+  <h2>条件をそろえてくらべる</h2>
+  <dl>
+    <dt>変える</dt><dd>気温（−2℃、−6℃、−15℃、−25℃など）</dd>
+    <dt>同じにする</dt><dd>水蒸気の量、育てる時間</dd>
+    <dt>測る</dt><dd>結晶の形（板か柱か、枝があるか）</dd>
+  </dl>
+  <div id="tbl"></div>
+  <div class="row"><button class="b go" id="copy">記録表をコピー</button><button class="b" id="clr">記録を消す</button><span id="cMsg" aria-live="polite"></span></div>
+</section>
+
+<section>
+  <h2>本物の雪を見るなら</h2>
+  <ul>
+    <li>黒っぽい布や手ぶくろを外でよく冷やしておき、落ちてきた雪を受ける。</li>
+    <li>息をかけないようにして、虫めがねやスマホの接写で見る。</li>
+    <li>時刻と気温も書いておく。地上の気温は、雲の中の気温とはちがう。</li>
+  </ul>
+</section>
+
+<section>
+  <h2>なぜ六角形？ なぜ形が変わる？</h2>
+  <p class="mini"><b>六角形</b>：氷の中では、水の分子が六角形にならんでいるからです。</p>
+  <p class="mini"><b>枝</b>：水蒸気が多いと、とび出した角が先に水蒸気をつかまえて、どんどんのびます。少ないと、ゆっくり平らな面がそろいます。</p>
+  <p class="mini"><b>板と柱</b>：気温によって、横に広がりやすいか、縦にのびやすいかが入れかわります。くわしい理由は、いまも研究が続いています。</p>
+  <p class="mini">このアプリは、中谷宇吉郎や小林禎作が調べた「気温・水蒸気と形」の関係をもとに、形の特徴をまねて描いています。境目の値は目安です。育つ速さは見やすく速めてあり、本物の計算ではありません。本物の結晶は、きれいな六つの対称にならないものがほとんどです。</p>
+</section>
+<footer>© 2026 理科室にいるけど</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),MAX=100,T3=Math.sqrt(3),T30=1/T3;
+/* ---- 気温・水蒸気 → 形 ---- */
+const K={
+ plate:{n:"角板",h:"水蒸気少なめ",gt:4.2,gw:16,lam:70},
+ sector:{n:"扇形",h:"水蒸気が中くらい",gt:5.2,gw:9.5,fan:1,lam:20,sp:17},
+ dend:{n:"樹枝状",h:"−15℃くらい・多め",gt:6.5,gw:.42,lam:26,sp:6,kr:.62},
+ fern:{n:"シダ状",h:"−15℃くらい・とても多い",gt:8,gw:.22,lam:20,sp:4,kr:.66,sub:1},
+ col:{n:"角柱",h:"水蒸気少なめ",c:1,gl:4,gt:.95,gw:16,lam:70},
+ hollow:{n:"さや状",h:"水蒸気が中くらい",c:1,gl:5,gt:.95,gw:16,lam:70,ho:1},
+ needle:{n:"針状",h:"−5℃くらい・多め",c:1,gl:8,gt:.16,gw:16,lam:70},
+ cap:{n:"つづみ形",h:"柱を育ててから板へ"}
+};
+function kind(T,v){
+  if(T>-4)return v<.1?"plate":v<.2?"sector":"dend";
+  if(T>-10)return v<.07?"col":v<.14||T<-8?"hollow":"needle";
+  if(T>-22){if(v<.08)return"plate";const mid=T<=-12&&T>=-18;return v<.15||!mid?"sector":v<.24?"dend":"fern"}
+  return v<.1?"col":"hollow";
+}
+// 水滴がある空気の「余り」：水と氷の飽和水蒸気量の差（Magnusの式）
+const vap=(e,T)=>216.7*e/(T+273.15);
+const cloud=T=>vap(6.112*Math.exp(17.62*T/(243.12+T)),T)-vap(6.112*Math.exp(22.46*T/(272.62+T)),T);
+
+/* ---- 結晶 ---- */
+const node=(x,s)=>({x,s,X:0,w:[],kids:[],nx:5,live:true});
+function seedRand(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const fresh=()=>{const a=node(0,1);a.X=2;const c={a,L:0,h:0,P:0,ho:0,rings:[],hist:[],t:0,full:false,rnd:seedRand(Math.random()*1e9|0)};widen(a,{gw:99,lam:99},1,true);return c};
+function widen(n,k,dt,main){
+  const m=Math.ceil(n.X);
+  for(let i=0;i<=m;i++){const x=Math.min(i,n.X),f=Math.exp(-(n.X-x)/k.lam);
+    n.w[i]=Math.min((n.w[i]||0)+k.gw*f*dt,(n.X-x)*T3,x*T30+(main?0:.5))}
+}
+function growKid(p,b,k,dt,depth){
+  const gap=p.X-b.x;
+  if(b.live){
+    const lim=depth===1?b.x*.98:Math.min(9,p.X*.5);
+    const lag=k.kr?1:Math.exp(-gap/14);
+    b.X+=k.gt*(k.kr||.45)*b.s*lag*dt;
+    if(b.X>=lim){b.X=lim;b.live=false}
+    if(k.sub&&depth===1&&b.X>b.nx){b.kids.push(node(b.X-.5,.55));b.nx=b.X+3.2}
+  }
+  if(gap<60)widen(b,{gw:k.kr?k.gw*.8:Math.min(k.gw,5)*Math.exp(-gap/16),lam:k.lam*.5},dt,false);
+  b.kids.forEach(c=>growKid(b,c,k,dt,depth+1));
+}
+function step(c,T,v,dt){
+  if(c.full)return;
+  const id=kind(T,v),k=K[id],a=c.a,last=c.hist[c.hist.length-1];
+  if(!last||last.id!==id){
+    if(last&&last.t<.6)c.hist.pop();
+    const pr=c.hist[c.hist.length-1];
+    if(!pr||pr.id!==id)c.hist.push({id,t:0,T:0,v:0});
+    if(last&&a.X>6&&!k.c){c.rings.push([a.X,[...a.w]]);if(k.kr)a.nx=a.X}
+  }
+  const e=c.hist[c.hist.length-1];e.t+=dt;e.T+=T*dt;e.v+=v*dt;c.t+=dt;
+  a.X+=k.gt*dt*(k.c&&a.X>25?.4:1);
+  // 扇形は先ほど広く、枝ができたあとの板は先っぽだけ広がる
+  const lam=k.fan?4+.17*a.X:a.kids.length>2&&!k.kr?13:k.lam;
+  widen(a,{gw:k.gw,lam},dt,true);
+  if(k.sp&&a.X>=a.nx&&a.X>4){a.kids.push(node(a.X-.6,k.kr?.5+.5*c.rnd():.35));a.nx=a.X+k.sp*(.6+.8*c.rnd())}
+  a.kids.forEach(b=>growKid(a,b,k,dt,1));
+  if(k.c){
+    if(c.L||a.X<25){c.L+=(c.P&&a.X>c.P*1.6?k.gl*.15:k.gl)*dt;if(!c.P||a.X<=c.P*1.6)c.P=a.X;if(k.ho)c.ho=Math.min(.8,c.ho+.2*dt);else if(id==="col")c.ho=Math.max(0,c.ho-.1*dt)}
+    if(a.X>25)c.h=Math.min(28,c.h+1.4*dt);
+  }
+  if(a.X>=MAX||c.L>=MAX)c.full=true;
+}
+const capped=c=>c.P&&c.L>6&&c.a.X>c.P*1.6&&c.a.X>c.P+8;
+function ids(c){ // 見つけた形
+  const s=new Set(c.hist.filter(h=>h.t>=3).map(h=>h.id));if(capped(c))s.add("cap");return s}
+function title(c){
+  if(capped(c))return"つづみ形";
+  const h=c.hist.filter(h=>h.t>=1).map(h=>K[h.id].n);
+  return h.length?h.length>3?h[0]+"→…→"+h[h.length-1]:h.join("→"):"氷のつぶ";
+}
+
+/* ---- 描く ---- */
+const tmp=document.createElement("canvas");
+function outline(p,X,w,ox,oy,ang,mir){
+  const co=Math.cos(ang),si=Math.sin(ang),P=(x,y)=>[ox+co*x-si*y,(oy+si*x+co*y)*mir];
+  p.moveTo(...P(0,0));
+  for(let i=0;i<w.length&&i<X;i++)p.lineTo(...P(i,w[i]));
+  p.lineTo(...P(X,0));
+  for(let i=Math.min(w.length,Math.ceil(X))-1;i>=0;i--)p.lineTo(...P(i,-w[i]));
+  p.closePath();
+}
+function addNode(p,ln,n,ox,oy,ang,mir,depth){
+  outline(p,n.X,n.w,ox,oy,ang,mir);
+  const co=Math.cos(ang),si=Math.sin(ang);
+  if(depth<2&&n.X>1){ln.moveTo(ox,oy*mir);ln.lineTo(ox+co*n.X,(oy+si*n.X)*mir)}
+  for(const k of n.kids){if(k.X<.4)continue;const x=ox+co*k.x,y=oy+si*k.x;
+    addNode(p,ln,k,x,y,ang+Math.PI/3,mir,depth+1);if(depth)addNode(p,ln,k,x,y,ang-Math.PI/3,mir,depth+1)}
+}
+function face(c,px){ // 上から見た形を1枚の絵にする
+  const S=Math.ceil(px*2+12);if(tmp.width!==S)tmp.width=tmp.height=S;
+  const x=tmp.getContext("2d"),z=px/(MAX+2);x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,S,S);
+  const ps=[1,-1].map(m=>{const p=new Path2D(),l=new Path2D();addNode(p,l,c.a,0,0,0,m,0);return[p,l]});
+  const each=f=>{for(let i=0;i<6;i++){x.setTransform(1,0,0,1,S/2,S/2);x.rotate(i*Math.PI/3+Math.PI/6);x.scale(z,z);ps.forEach(f)}};
+  x.lineJoin="round";
+  x.strokeStyle="#f4faff";x.lineWidth=1.5;each(q=>x.stroke(q[0]));
+  x.fillStyle="#8fbbe0";each(q=>x.fill(q[0]));
+  x.strokeStyle="rgba(240,248,255,.75)";x.lineWidth=.5;each(q=>x.stroke(q[1]));
+  if(c.rings.length){const r=new Path2D();for(const[X,w]of c.rings)for(const m of[1,-1]){ // 空気が変わったときのふちだけを残す
+      let i=0;while(i<X-1&&w[i]>=i*T30-.05)i++;
+      r.moveTo(i,m*w[i]);for(;i<w.length&&i<X;i++)r.lineTo(i,m*w[i]);r.lineTo(X,0)}
+    x.strokeStyle="rgba(30,60,110,.45)";x.lineWidth=.6;for(let i=0;i<6;i++){x.setTransform(1,0,0,1,S/2,S/2);x.rotate(i*Math.PI/3+Math.PI/6);x.scale(z,z);x.stroke(r)}}
+  return S;
+}
+function hexPts(R){return Array.from({length:6},(_,i)=>{const a=i*Math.PI/3+Math.PI/6;return[Math.cos(a)*R,Math.sin(a)*R]})}
+function drawC(cv,c,deg){
+  const r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1,W=Math.round(r.width*d),H=Math.round(r.height*d);
+  if(!W)return;if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  const x=cv.getContext("2d");x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);
+  const px=Math.min(W,H)/2-8*d,z=px/(MAX+2),t=deg*Math.PI/180,sq=Math.cos(t),up=Math.sin(t);
+  x.translate(W/2,H/2);
+  const S=face(c,px),top=c.L*up*z,th=Math.max(c.h,.8)*up*z;
+  const slab=y0=>{ // 厚みのある板：下から重ねる
+    const n=Math.max(1,Math.ceil(th/(1.5*d)));
+    for(let i=0;i<=n;i++){const y=y0+th/2-th*i/n;x.save();x.translate(0,y);x.scale(1,sq);if(i<n)x.filter="none",x.globalAlpha=.55;x.drawImage(tmp,-S/2,-S/2);x.restore()}
+  };
+  if(c.L<1||deg<1){slab(0);return}
+  const cap=capped(c);
+  if(cap)slab(top);
+  const P=hexPts(c.P*z),F=P.map(([a,b])=>[a,b*sq]);
+  const poly=(pts,f)=>{x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.closePath();x.fillStyle=f;x.fill();x.strokeStyle="#eaf5ff";x.lineWidth=1.3*d;x.lineJoin="round";x.stroke()};
+  const shade=["#7fadd6","#a9cdea","#6b9ac6"];
+  for(let i=0;i<3;i++){const[a,b]=F[i],[e,f]=F[(i+1)%6];poly([[a,b+top],[e,f+top],[e,f-top],[a,b-top]],shade[i])}
+  poly(F.map(([a,b])=>[a,b+top]).slice(0,0).concat(F.map(([a,b])=>[a,b-top])),"#cfe6f7");
+  if(c.ho>.1&&!cap){const q=c.ho;poly(F.map(([a,b])=>[a*q,b*q-top]),"#35608f");
+    x.beginPath();x.setLineDash([4*d,3*d]);const g=F[0][0]*q,l=top*.75;[-1,1].forEach(s=>{x.moveTo(-g,s*top);x.lineTo(0,s*(top-l));x.lineTo(g,s*top)});x.strokeStyle="rgba(20,50,95,.6)";x.stroke();x.setLineDash([])}
+  if(cap)slab(-top);
+}
+
+/* ---- 地図 ---- */
+let found=new Set();try{found=new Set(JSON.parse(localStorage.getItem("yuki-found")||"[]").filter(i=>K[i]))}catch{}
+let T=-15,V=.2,trail=[];
+const VM=.3,mx=(t,w)=>-t/30*w,my=(v,h)=>h-v/VM*h;
+const LAB=[["plate",-2,.05],["sector",-2,.15],["dend",-2,.25],["col",-7,.035],["hollow",-7,.105],["needle",-6,.22],["plate",-16,.04],["sector",-15,.115],["dend",-15,.195],["fern",-15,.27],["sector",-20,.2],["col",-26,.05],["hollow",-26,.2]];
+function drawMap(){
+  const c=$("map"),r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,w=r.width,h=r.height;if(!w)return;
+  c.width=w*d;c.height=h*d;const x=c.getContext("2d");x.scale(d,d);
+  const st=3;for(let i=0;i<w;i+=st)for(let j=0;j<h;j+=st){const id=kind(-(i+1)/w*30,(h-j-1)/h*VM),k=K[id];x.fillStyle=k.c?"#f0d3a8":"#bcd9ee";x.globalAlpha=found.has(id)?1:.5;x.fillRect(i,j,st,st);}
+  x.globalAlpha=1;
+  // 境目
+  x.fillStyle="rgba(29,43,63,.35)";for(let i=st;i<w;i+=2)for(let j=2;j<h;j+=2){const t=-(i+1)/w*30,v=(h-j-1)/h*VM,k=kind(t,v);if(k!==kind(-(i-1)/w*30,v)||k!==kind(t,(h-j+1)/h*VM))x.fillRect(i,j,1.5,1.5)}
+  x.beginPath();x.setLineDash([5,5]);for(let t=0;t>=-30;t-=.5){const p=[mx(t,w),my(cloud(t),h)];t?x.lineTo(...p):x.moveTo(...p)}x.strokeStyle="#1d2b3f";x.lineWidth=1.5;x.stroke();x.setLineDash([]);
+  x.textAlign="center";x.textBaseline="middle";x.fillStyle="#1d2b3f";
+  x.font=`bold ${w<420?11:13}px "Hiragino Maru Gothic ProN",sans-serif`;
+  for(const[id,t,v]of LAB)x.fillText(found.has(id)?K[id].n:"？",mx(t,w),my(v,h));
+  x.font='11px "Hiragino Maru Gothic ProN",sans-serif';x.textBaseline="bottom";
+  for(const t of[-10,-20])x.fillText(`−${-t}℃`,mx(t,w),h-2);
+  x.textAlign="left";x.fillText("0℃",3,h-2);x.textBaseline="top";x.fillText("↑水蒸気が多い",3,3);x.textAlign="right";x.textBaseline="bottom";x.fillText("−30℃",w-3,h-2);
+  if(trail.length>1){x.beginPath();trail.forEach(([t,v],i)=>{const p=[mx(t,w),my(v,h)];i?x.lineTo(...p):x.moveTo(...p)});x.strokeStyle="#c8353f";x.lineWidth=2;x.stroke()}
+  x.beginPath();x.arc(mx(T,w),my(V,h),9,0,7);x.fillStyle="#c8353f";x.fill();x.strokeStyle="#fff";x.lineWidth=3;x.stroke();
+}
+const tx=t=>(t<0?"−":"")+Math.abs(+t.toFixed(1))+"℃",vx=v=>v.toFixed(2)+"g";
+function set(t,v){T=Math.min(0,Math.max(-30,Math.round(t*2)/2));V=Math.min(.3,Math.max(.02,Math.round(v*100)/100));
+  $("T").value=T;$("V").value=V;$("To").textContent=tx(T);$("Vo").textContent=vx(V);
+  $("T").setAttribute("aria-valuetext",tx(T));if(on)trail.push([T,V]);drawMap()}
+
+/* ---- 育てる ---- */
+let C=fresh(),on=false,path=null,prev=0,deg=0,manual=false;
+const wantDeg=()=>C.L>4&&C.P?68:C.h>1.5?50:0;
+function book(){
+  $("cnt").textContent=`${found.size}／8`;
+  $("book").innerHTML=Object.entries(K).map(([id,k])=>`<div class="${found.has(id)?"got":""}">${found.has(id)?k.n:"？"}<small>${k.h}</small></div>`).join("");
+  $("bookN").textContent=found.size===8?"🎉 8種類ぜんぶ見つけました！":"見つけた形は地図にも名前が出ます。";
+}
+function check(){let nw=[];for(const i of ids(C))if(!found.has(i)){found.add(i);nw.push(K[i].n)}
+  if(nw.length){try{localStorage.setItem("yuki-found",JSON.stringify([...found]))}catch{}book();drawMap();$("msg").textContent=`✨ 新しい形「${nw.join("・")}」を見つけた！`;hold=performance.now()+2500;setTimeout(status,2550)}}
+let hold=0;
+function status(){
+  if(performance.now()<hold)return;
+  const s=C.full?`育ちきりました：${title(C)}`:on?`${K[kind(T,V)].n}に育つ空気です（${Math.floor(C.t)}秒）`:C.t?`一時停止中：${title(C)}`:"氷のつぶから始めます。「育てる」を押してください。";
+  if($("msg").textContent!==s)$("msg").textContent=s;
+}
+function ui(){$("play").textContent=on?"⏸ 止める":C.full?"▶ もう1つ育てる":C.t?"▶ 続きを育てる":"▶ 育てる";$("rec").disabled=$("save").disabled=C.t<1;status()}
+function paint(){
+  const w=manual?+$("tilt").value:wantDeg();deg+=(w-deg)*(manual?1:.08);if(Math.abs(w-deg)<.3)deg=w;
+  if(!manual)$("tilt").value=deg;$("tiltO").textContent=deg<5?"真上":Math.round(deg)+"°";drawC($("cv"),C,deg);return deg!==w}
+function frame(now){
+  if(!on)return;const dt=Math.min(.05,(now-prev)/1000);prev=now;
+  if(path){const f=Math.min(1,C.t/path.T);set(path.t(f),path.v(f))}
+  step(C,T,V,dt);check();if(path&&C.t>=path.T)C.full=true;
+  if(C.full)on=false;
+  const more=paint();ui();if(on)requestAnimationFrame(frame);else{path=null;if(more)settle()}
+}
+function settle(){if(!on&&paint())requestAnimationFrame(settle)}
+function start(){on=true;prev=performance.now();trail.push([T,V]);ui();requestAnimationFrame(frame)}
+function clear(){on=false;path=null;C=fresh();trail=[];deg=0;manual=false;$("tilt").value=0;hold=0;$("rMsg").textContent="";paint();drawMap();ui()}
+$("play").onclick=()=>{if(on){on=false;ui();settle()}else{if(C.full)clear();start()}};
+$("reset").onclick=clear;
+$("fall").onclick=()=>{clear();const R=Math.random,a=-(14+R()*12),b=-(2+R()*12),p=R()*6,q=R()*6,m=.13+R()*.08;
+  path={T:18,t:f=>a+(b-a)*f+1.5*Math.sin(p+f*7),v:f=>m+.09*Math.sin(q+f*9)};set(path.t(0),path.v(0));start()};
+$("T").oninput=e=>{path=null;set(+e.target.value,V);status()};
+$("V").oninput=e=>{path=null;set(T,+e.target.value);status()};
+$("tilt").oninput=()=>{manual=true;paint()};
+const drag=e=>{const r=$("map").getBoundingClientRect();path=null;set(-(e.clientX-r.left)/r.width*30,(r.bottom-e.clientY)/r.height*VM);status()};
+$("map").onpointerdown=e=>{$("map").setPointerCapture(e.pointerId);drag(e)};
+$("map").onpointermove=e=>{if(e.buttons)drag(e)};
+$("save").onclick=()=>{const s=$("cv"),c=document.createElement("canvas");c.width=c.height=1080;const x=c.getContext("2d");x.fillStyle="#15233d";x.fillRect(0,0,1080,1080);
+  const k=Math.min(960/s.height,1080/s.width);x.drawImage(s,540-s.width*k/2,470-s.height*k/2,s.width*k,s.height*k);
+  x.fillStyle="#eaf5ff";x.textAlign="center";x.font='bold 44px "Hiragino Maru Gothic ProN",sans-serif';x.fillText(title(C),540,990);x.font='28px "Hiragino Maru Gothic ProN",sans-serif';x.fillText("雪の結晶育てくん",540,1040);
+  c.toBlob(async b=>{const f=new File([b],"yuki-kessho.png",{type:"image/png"});
+    if(matchMedia("(pointer:coarse)").matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch{}return}
+    const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)})};
+
+/* ---- 記録 ---- */
+let recs=[];
+const air=c=>c.hist.filter(h=>h.t>=1).map(h=>`${tx(h.T/h.t)}・${vx(h.v/h.t)}（${Math.round(h.t)}秒）`).join(" → ");
+function table(){$("tbl").innerHTML=recs.length?"<table><thead><tr><th>育てた空気（平均）</th><th>形</th></tr></thead><tbody>"+recs.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")+"</tbody></table>":"<p class='mini'>「この結晶を記録」を押すと、ここにならびます。</p>"}
+$("rec").onclick=()=>{recs.push([air(C),title(C)]);table();$("rMsg").textContent=`記録しました（${recs.length}件）`};
+$("clr").onclick=()=>{recs=[];table();$("cMsg").textContent="";$("rMsg").textContent=""};
+$("copy").onclick=async()=>{
+  const t="雪の結晶の記録（アプリで育てた結果）\n変える：気温\n同じにする：水蒸気の量、育てる時間\n測る：結晶の形\n予想：\n\n育てた空気（気温・水蒸気の余り g/m³）\t形\n"+(recs.length?recs.map(r=>r.join("\t")).join("\n"):"\t\n\t\n\t")+"\n\n結果からわかったこと：\n";
+  try{await navigator.clipboard.writeText(t);$("cMsg").textContent="コピーしました"}
+  catch{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();const ok=document.execCommand("copy");a.remove();$("cMsg").textContent=ok?"コピーしました":"コピーできませんでした"}
+};
+
+/* ---- 手紙 ---- */
+const Q=[
+ ["ずっと −15℃、水蒸気が多い",[[-15,.2,15]],"水蒸気が多いと、角から枝がのびます。"],
+ ["ずっと −15℃、水蒸気が少ない",[[-15,.05,18]],"水蒸気が少ないと、平らな面がそろって六角形の板になります。"],
+ ["ずっと −6℃、水蒸気が少ない",[[-6,.04,18]],"−6℃くらいでは縦にのびやすく、太めの柱になります。"],
+ ["ずっと −5℃、水蒸気が多い",[[-5,.2,11]],"−5℃くらいで水蒸気が多いと、細い針になります。"],
+ ["−15℃のまま、水蒸気が少ない → 多い",[[-15,.05,9],[-15,.2,9]],"中心の六角形が先、外側の枝があとです。"],
+ ["−15℃のまま、水蒸気が多い → 少ない",[[-15,.2,9],[-15,.05,9]],"枝が先にのび、あとから先っぽが板のように広がりました。"],
+ ["−6℃で水蒸気が少ない → −15℃で水蒸気が少ない",[[-6,.04,11],[-15,.05,9]],"先に柱、あとから両はしに板。つづみの形です。"]
+];
+let qc=null,qi=-1,ok=0,seen=0,qdone=false;
+const qDraw=()=>{if(qc)drawC($("qv"),qc,qc.L>4?66:0)};
+function ask(){
+  let i;do i=Math.floor(Math.random()*Q.length);while(i===qi);qi=i;qdone=false;
+  qc=fresh();for(const[t,v,s]of Q[i][1])for(let k=0;k<s*30;k++)step(qc,t,v,1/30);
+  const o=Q.map((_,j)=>j).filter(j=>j!==i).sort(()=>Math.random()-.5).slice(0,3).concat(i).sort(()=>Math.random()-.5);
+  $("opts").innerHTML="";$("qm").textContent="";
+  o.forEach(j=>{const r=document.createElement("div");r.className="row";const b=document.createElement("button");b.className="b";b.textContent=Q[j][0];
+    b.onclick=()=>{if(qdone)return;qdone=true;seen++;if(j===i)ok++;b.setAttribute("aria-pressed","true");
+      $("qm").textContent=(j===i?"⭕ 読めました！ ":`答えは「${Q[i][0]}」。`)+Q[i][2]+`（${seen}通中${ok}通）`};
+    r.append(b);$("opts").append(r)});
+  qDraw();
+}
+$("next").onclick=ask;
+addEventListener("resize",()=>{paint();drawMap();qDraw()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&on){on=false;ui()}});
+set(-15,.2);book();table();paint();ui();ask();
+</script>
+</body>
+</html>
